@@ -12,7 +12,7 @@ __version__ = "1.0.5"
 from PySide6.QtCore import Qt, QSize, Signal, QTimer, QProcess
 from PySide6.QtGui import QImage, QPixmap, QIcon, QColor, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
-    QHBoxLayout, QPushButton, QLabel, QFileDialog, QMessageBox, QListWidget, QListWidgetItem, QSplitter, QGraphicsView, QGraphicsScene, QAbstractItemView, QListView, QDialog, QDialogButtonBox, QTextEdit)
+    QHBoxLayout, QPushButton, QLabel, QFileDialog, QMessageBox, QListWidget, QListWidgetItem, QSplitter, QGraphicsView, QGraphicsScene, QGraphicsRectItem, QAbstractItemView, QListView, QDialog, QDialogButtonBox, QTextEdit)
 
 
 def startup_paths(arguments, environ=None, cwd=None):
@@ -173,7 +173,53 @@ class PageList(QListWidget):
         event.setDropAction(Qt.DropAction.MoveAction);event.accept()
 
 
+class TextSpanItem(QGraphicsRectItem):
+    def __init__(self, span, scale, callback):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QPen, QBrush, QColor
+        bbox = span['bbox']
+        rect = QRectF(
+            bbox[0] * scale,
+            bbox[1] * scale,
+            max(4.0, (bbox[2] - bbox[0]) * scale),
+            max(4.0, (bbox[3] - bbox[1]) * scale)
+        )
+        super().__init__(rect)
+        self.span = span
+        self.callback = callback
+        area = max(1.0, rect.width() * rect.height())
+        self.setZValue(1000.0 / area)
+        self.setPen(QPen(QColor(2, 136, 209, 90), 1.0, Qt.PenStyle.DotLine))
+        self.setBrush(QBrush(QColor(3, 169, 244, 20)))
+        self.setAcceptHoverEvents(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        font_clean = span.get('font', '').split('+')[-1]
+        self.setToolTip(f"คลิกเพื่อแก้ไข:\n\"{span.get('text', '')}\"\nฟอนต์: {font_clean} (ขนาด {span.get('size', 12):.1f} pt)")
+
+    def hoverEnterEvent(self, event):
+        from PySide6.QtGui import QPen, QBrush, QColor
+        self.setBrush(QBrush(QColor(3, 169, 244, 85)))
+        self.setPen(QPen(QColor('#01579b'), 1.8))
+        super().hoverEnterEvent(event)
+
+    def hoverLeaveEvent(self, event):
+        from PySide6.QtGui import QPen, QBrush, QColor
+        self.setBrush(QBrush(QColor(3, 169, 244, 20)))
+        self.setPen(QPen(QColor(2, 136, 209, 90), 1.0, Qt.PenStyle.DotLine))
+        super().hoverLeaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.callback(self.span)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
 class PageView(QGraphicsView):
+    typewriterRequested = Signal(object)
+    spanClicked = Signal(object)
+
     def __init__(self):
         super().__init__()
         self.setScene(QGraphicsScene(self))
@@ -181,15 +227,118 @@ class PageView(QGraphicsView):
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         self.setMinimumSize(300, 300)
         self.fit = True
+        self.current_scale = 1.0
+        self.typewriter_mode = False
+        self.detect_mode = False
+        self.span_items = []
+        self.current_page = None
+        self.drag_start = None
+        self.rubber_band = None
+
+    def set_detect_mode(self, enabled, page=None):
+        self.detect_mode = enabled
+        self.clear_span_items()
+        if page is not None:
+            self.current_page = page
+        if enabled and self.current_page is not None:
+            self.populate_spans(self.current_page)
+
+    def clear_span_items(self):
+        for item in self.span_items:
+            try:
+                self.scene().removeItem(item)
+            except Exception:
+                pass
+        self.span_items.clear()
+
+    def populate_spans(self, page):
+        self.clear_span_items()
+        d = page.get_text('dict')
+        scale = getattr(self, 'current_scale', 1.0)
+        for b in d.get('blocks', []):
+            for l in b.get('lines', []):
+                for s in l.get('spans', []):
+                    if s.get('text', '').strip():
+                        item = TextSpanItem(s, scale, lambda span=s: self.spanClicked.emit(span))
+                        self.scene().addItem(item)
+                        self.span_items.append(item)
+
+    def set_typewriter_mode(self, enabled):
+        self.typewriter_mode = enabled
+        if enabled:
+            self.setCursor(Qt.CursorShape.CrossCursor)
+        else:
+            self.unsetCursor()
+        if self.rubber_band:
+            self.scene().removeItem(self.rubber_band)
+            self.rubber_band = None
+        self.drag_start = None
+
+    def mousePressEvent(self, event):
+        if self.typewriter_mode and event.button() == Qt.MouseButton.LeftButton:
+            from PySide6.QtCore import QRectF
+            from PySide6.QtGui import QBrush
+            self.drag_start = self.mapToScene(event.position().toPoint())
+            if self.rubber_band:
+                self.scene().removeItem(self.rubber_band)
+            self.rubber_band = self.scene().addRect(QRectF(self.drag_start, self.drag_start), QPen(QColor('#1976d2'), 2, Qt.PenStyle.DashLine), QBrush(QColor(25, 118, 210, 40)))
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.typewriter_mode and self.drag_start is not None and self.rubber_band is not None:
+            from PySide6.QtCore import QRectF
+            curr = self.mapToScene(event.position().toPoint())
+            rect = QRectF(
+                min(self.drag_start.x(), curr.x()),
+                min(self.drag_start.y(), curr.y()),
+                max(2.0, abs(curr.x() - self.drag_start.x())),
+                max(2.0, abs(curr.y() - self.drag_start.y()))
+            )
+            self.rubber_band.setRect(rect)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.typewriter_mode and self.drag_start is not None and event.button() == Qt.MouseButton.LeftButton:
+            from PySide6.QtCore import QRectF
+            curr = self.mapToScene(event.position().toPoint())
+            rect = QRectF(
+                min(self.drag_start.x(), curr.x()),
+                min(self.drag_start.y(), curr.y()),
+                abs(curr.x() - self.drag_start.x()),
+                abs(curr.y() - self.drag_start.y())
+            )
+            if self.rubber_band:
+                self.scene().removeItem(self.rubber_band)
+                self.rubber_band = None
+            self.drag_start = None
+
+            if rect.width() < 12 and rect.height() < 12:
+                rect.setWidth(120)
+                rect.setHeight(22)
+
+            self.typewriterRequested.emit(rect)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def show_page(self, page):
         self.scene().clear()
+        self.current_page = page
+        self.span_items.clear()
         scale = min(1.5, 2048 / max(page.rect.width, page.rect.height, 1))
+        self.current_scale = scale
         pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
         image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()
         self.scene().addPixmap(QPixmap.fromImage(image))
         self.scene().setSceneRect(0, 0, pix.width, pix.height)
-        self.fit_page()
+        if self.detect_mode:
+            self.populate_spans(page)
+        if self.fit:
+            self.fit_page()
 
     def clear(self):
         self.scene().clear(); self.scene().setSceneRect(0, 0, 1, 1)
@@ -246,6 +395,25 @@ class Window(QMainWindow):
         self.copy_button=QPushButton('คัดลอก');self.copy_button.clicked.connect(self.copy_pages)
         self.paste_button=QPushButton('วาง');self.paste_button.clicked.connect(self.paste_pages)
         ribbon_layout.addWidget(self.copy_button);ribbon_layout.addWidget(self.paste_button)
+        self.edit_text_button = QPushButton('แก้ไขข้อความ…')
+        self.edit_text_button.setToolTip('แก้ไข ลบ หรือแทนที่ข้อความใน PDF (Ctrl+H)')
+        self.edit_text_button.clicked.connect(self.open_edit_text_dialog)
+        ribbon_layout.addWidget(self.edit_text_button)
+        self.detect_button = QPushButton('🎯 ตรวจจับข้อความและคลิกแก้')
+        self.detect_button.setCheckable(True)
+        self.detect_button.setStyleSheet('font-weight:600;')
+        self.detect_button.setToolTip('ตรวจจับข้อความทั้งหมดในหน้านี้ แล้วคลิกที่ข้อความเพื่อแก้ไข โดยดึงฟอนต์และขนาด px เดิมมาใช้เป๊ะๆ (Ctrl+D)')
+        self.detect_button.clicked.connect(self.toggle_detect_tool)
+        ribbon_layout.addWidget(self.detect_button)
+        self.typewriter_button = QPushButton('✏️ ลบ/พิมพ์ทับ (Typewriter)')
+        self.typewriter_button.setCheckable(True)
+        self.typewriter_button.setToolTip('เครื่องมือพิมพ์ดีดแบบ Foxit: ลากคลุมบนเอกสารเพื่อลบข้อความ หรือพิมพ์ข้อความใหม่ทับลงไปได้ทันที (Ctrl+T)')
+        self.typewriter_button.clicked.connect(self.toggle_typewriter_tool)
+        ribbon_layout.addWidget(self.typewriter_button)
+        self.edit_word_button = QPushButton('เปิดแก้ใน Word (.docx)…')
+        self.edit_word_button.setToolTip('แปลงเอกสารเป็นไฟล์ Word (.docx) เพื่อเปิดพิมพ์และแก้ไขอย่างอิสระ 100% (Ctrl+W)')
+        self.edit_word_button.clicked.connect(self.edit_in_word)
+        ribbon_layout.addWidget(self.edit_word_button)
         self.back = QPushButton('เลิกทำ'); self.back.clicked.connect(self.undo)
         ribbon_layout.addWidget(self.back)
         self.forward = QPushButton('ทำซ้ำ'); self.forward.clicked.connect(self.redo)
@@ -288,6 +456,8 @@ class Window(QMainWindow):
         panel=QWidget(); self.detail_panel=panel; box=QVBoxLayout(panel);box.setContentsMargins(4,6,6,6)
         view_bar=QHBoxLayout();self.caption=QLabel('ยังไม่มีเอกสาร');view_bar.addWidget(self.caption);view_bar.addStretch()
         self.viewer=PageView()
+        self.viewer.typewriterRequested.connect(self.on_typewriter_commit)
+        self.viewer.spanClicked.connect(self.on_span_clicked)
         for text, callback in [('−',lambda:self.viewer.zoom(.8)), ('＋',lambda:self.viewer.zoom(1.25)), ('พอดีหน้าต่าง',self.viewer.fit_page)]:
             button=QPushButton(text);button.clicked.connect(callback);view_bar.addWidget(button)
         box.addLayout(view_bar);box.addWidget(self.viewer,1);split.addWidget(panel)
@@ -296,7 +466,7 @@ class Window(QMainWindow):
         self.summary.setStyleSheet('padding:4px 8px; background:white; border-top:1px solid #ccd5df;')
         layout.addWidget(self.summary)
         from PySide6.QtGui import QShortcut, QKeySequence
-        for key, callback in [('Delete',self.delete_pages),('Ctrl+Z',self.undo),('Ctrl+Y',self.redo),('Ctrl+Shift+Z',self.redo),('Ctrl+O',self.choose),('Ctrl+C',self.copy_pages),('Ctrl+V',self.paste_pages),('Ctrl+Shift+S',self.export),('F1',self.show_help)]:
+        for key, callback in [('Delete',self.delete_pages),('Ctrl+Z',self.undo),('Ctrl+Y',self.redo),('Ctrl+Shift+Z',self.redo),('Ctrl+O',self.choose),('Ctrl+C',self.copy_pages),('Ctrl+V',self.paste_pages),('Ctrl+H',self.open_edit_text_dialog),('Ctrl+F',self.open_edit_text_dialog),('Ctrl+D',self.toggle_detect_shortcut),('Ctrl+T',self.toggle_typewriter_shortcut),('Ctrl+W',self.edit_in_word),('Ctrl+Shift+S',self.export),('F1',self.show_help)]:
             shortcut=QShortcut(QKeySequence(key),self);shortcut.activated.connect(callback)
         QApplication.clipboard().dataChanged.connect(self.update_controls)
         self.set_grid_view(True)
@@ -315,6 +485,10 @@ class Window(QMainWindow):
                 <tr><td><b>Ctrl + Shift + S</b></td><td>บันทึกเป็น PDF ใหม่</td></tr>
                 <tr><td><b>Ctrl + C</b></td><td>คัดลอกหน้าที่เลือก</td></tr>
                 <tr><td><b>Ctrl + V</b></td><td>วางสำเนาต่อจากหน้าปัจจุบัน</td></tr>
+                <tr><td><b>Ctrl + H / Ctrl + F</b></td><td>แก้ไข / แทนที่ข้อความใน PDF</td></tr>
+                <tr><td><b>Ctrl + D</b></td><td>สลับโหมดตรวจจับข้อความและคลิกแก้ (Detect & Edit)</td></tr>
+                <tr><td><b>Ctrl + T</b></td><td>สลับเครื่องมือ ลบ/พิมพ์ทับ (Typewriter แบบ Foxit)</td></tr>
+                <tr><td><b>Ctrl + W</b></td><td>แปลงเป็น Word (.docx) เพื่อเปิดพิมพ์แก้ไขอิสระ</td></tr>
                 <tr><td><b>Delete</b></td><td>ลบหน้าที่เลือก</td></tr>
                 <tr><td><b>Ctrl + Z</b></td><td>เลิกทำ</td></tr>
                 <tr><td><b>Ctrl + Y / Ctrl + Shift + Z</b></td><td>ทำซ้ำ</td></tr>
@@ -343,6 +517,12 @@ class Window(QMainWindow):
         self.sidebar.setMaximumWidth(16777215 if enabled else 228)
         self.hint.setText('ลากรูปย่อเพื่อจัดลำดับ • ดับเบิลคลิกเพื่ออ่าน • Ctrl / Shift เลือกหลายหน้า' if enabled else 'คลิกรูปย่อด้านซ้ายเพื่อเปลี่ยนหน้า • ลากเพื่อย้าย • กด “ดูทุกหน้า” เพื่อจัดเรียงแบบตาราง')
         if enabled:
+            if self.detect_button.isChecked():
+                self.detect_button.setChecked(False)
+                self.viewer.set_detect_mode(False)
+            if self.typewriter_button.isChecked():
+                self.typewriter_button.setChecked(False)
+                self.viewer.set_typewriter_mode(False)
             self.pages.setViewMode(QListView.ViewMode.IconMode)
             self.pages.setFlow(QListView.Flow.LeftToRight)
             self.pages.setWrapping(True)
@@ -383,9 +563,214 @@ class Window(QMainWindow):
         self.copy_button.setEnabled(not self.busy and bool(self.pages.selectedItems()))
         mime=QApplication.clipboard().mimeData()
         self.paste_button.setEnabled(not self.busy and mime is not None and (mime.hasFormat('application/x-getedit-pages') or mime.hasFormat('application/pdf')))
+        self.edit_text_button.setEnabled(not self.busy and bool(len(self.document)))
+        self.detect_button.setEnabled(not self.busy and bool(len(self.document)))
+        self.typewriter_button.setEnabled(not self.busy and bool(len(self.document)))
+        self.edit_word_button.setEnabled(not self.busy and bool(len(self.document)))
         self.save.setEnabled(not self.busy and bool(len(self.document)))
         self.back.setEnabled(not self.busy and bool(self.history))
         self.forward.setEnabled(not self.busy and bool(self.future))
+
+    def toggle_detect_shortcut(self):
+        if not self.detect_button.isEnabled(): return
+        self.detect_button.setChecked(not self.detect_button.isChecked())
+        self.toggle_detect_tool()
+
+    def toggle_detect_tool(self):
+        enabled = self.detect_button.isChecked()
+        if enabled and self.typewriter_button.isChecked():
+            self.typewriter_button.setChecked(False)
+            self.viewer.set_typewriter_mode(False)
+
+        curr_page = self.document[self.pages.currentRow()] if 0 <= self.pages.currentRow() < len(self.document) else None
+        self.viewer.set_detect_mode(enabled, page=curr_page)
+        if enabled:
+            if self.grid_button.isChecked():
+                self.set_grid_view(False)
+            self.hint.setText('🎯 โหมดตรวจจับข้อความ: เลื่อนเมาส์ไปชี้ข้อความที่ต้องการแก้ แล้วคลิกเพื่อแก้ไขได้ทันที (ฟอนต์และขนาด px จะตรงเป๊ะอัตโนมัติ)')
+            self.hint.show()
+        else:
+            self.hint.hide()
+
+    def on_span_clicked(self, span):
+        if self.busy or not len(self.document): return
+        curr_idx = self.pages.currentRow()
+        if not (0 <= curr_idx < len(self.document)): return
+
+        page = self.document[curr_idx]
+        from text_editor import DetectSpanEditDialog, match_font_file, find_exact_underline_y, reconnect_underline, remove_text_span_from_stream
+
+        r = pymupdf.Rect(span['bbox'])
+        origin = span.get('origin', (r.x0, r.y1 - (r.height * 0.22)))
+        font_size = float(span.get('size', 12.0))
+
+        detected_underline_y = find_exact_underline_y(page, span['bbox'], origin[1], font_size)
+        has_underline = (detected_underline_y is not None)
+
+        dialog = DetectSpanEditDialog(span, has_underline=has_underline, parent=self)
+        if dialog.exec():
+            new_text, chosen_size, auto_fit, keep_underline = dialog.get_values()
+            if new_text == span.get('text', '') and chosen_size == font_size and not keep_underline:
+                return
+
+            self.remember(self.snapshot())
+
+            try:
+                # 1. Try surgical stream removal first (preserves background dots/lines 100%)
+                stream_removed = remove_text_span_from_stream(page, span)
+
+                if not stream_removed:
+                    underline_y = detected_underline_y
+                    if keep_underline and underline_y is None:
+                        underline_y = origin[1] + (font_size * 0.28)
+
+                    page.add_redact_annot(r)
+                    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+
+                    if keep_underline and underline_y:
+                        reconnect_underline(page, r, underline_y, color=(0, 0, 0), width=0.6)
+
+                if new_text.strip():
+                    font_file = match_font_file(span.get('font', ''))
+                    actual_size = chosen_size
+                    if auto_fit and font_file:
+                        try:
+                            font_obj = pymupdf.Font(fontfile=font_file)
+                            new_len = font_obj.text_length(new_text, fontsize=chosen_size)
+                            if new_len > r.width * 1.05 and r.width > 5:
+                                scale_factor = r.width / new_len
+                                actual_size = max(6.0, chosen_size * scale_factor)
+                        except Exception:
+                            pass
+
+                    if font_file:
+                        page.insert_font(fontname='th_span', fontfile=font_file)
+                        page.insert_text(pymupdf.Point(origin), new_text, fontname='th_span', fontsize=actual_size, color=(0, 0, 0))
+                    else:
+                        page.insert_text(pymupdf.Point(origin), new_text, fontsize=actual_size, color=(0, 0, 0))
+
+                self.mark_changed()
+                self.preview()
+                self.schedule_thumbnails()
+            except Exception as error:
+                QMessageBox.warning(self, 'เกิดข้อผิดพลาดในการแก้ไข', str(error))
+
+    def toggle_typewriter_shortcut(self):
+        if not self.typewriter_button.isEnabled(): return
+        self.typewriter_button.setChecked(not self.typewriter_button.isChecked())
+        self.toggle_typewriter_tool()
+
+    def toggle_typewriter_tool(self):
+        enabled = self.typewriter_button.isChecked()
+        if enabled and self.detect_button.isChecked():
+            self.detect_button.setChecked(False)
+            self.viewer.set_detect_mode(False)
+
+        self.viewer.set_typewriter_mode(enabled)
+        if enabled:
+            if self.grid_button.isChecked():
+                self.set_grid_view(False)
+            self.hint.setText('โหมดพิมพ์ดีดแบบ Foxit: ลากคลุมบริเวณบนเอกสารเพื่อลบ หรือพิมพ์ข้อความทับลงไปได้ทันที')
+            self.hint.show()
+        else:
+            self.hint.hide()
+
+    def on_typewriter_commit(self, scene_rect):
+        if self.busy or not len(self.document): return
+        curr_idx = self.pages.currentRow()
+        if not (0 <= curr_idx < len(self.document)): return
+
+        page = self.document[curr_idx]
+        scale = getattr(self.viewer, 'current_scale', 1.0)
+        pdf_rect = pymupdf.Rect(
+            scene_rect.x() / scale,
+            scene_rect.y() / scale,
+            (scene_rect.x() + scene_rect.width()) / scale,
+            (scene_rect.y() + scene_rect.height()) / scale
+        )
+
+        from text_editor import TypewriterDialog, find_thai_font
+        def_size = max(8, min(40, int(pdf_rect.height * 0.72)))
+        dialog = TypewriterDialog(self, default_size=def_size)
+        if dialog.exec():
+            text, whiteout, font_size, color, draw_underline = dialog.get_values()
+            if not text and not whiteout and not draw_underline:
+                return
+
+            self.remember(self.snapshot())
+            if whiteout:
+                page.draw_rect(pdf_rect, color=None, fill=(1, 1, 1))
+
+            if text:
+                font_path = find_thai_font()
+                baseline_y = pdf_rect.y1 - (pdf_rect.height * 0.22)
+                if font_path:
+                    page.insert_font(fontname='th_tw', fontfile=font_path)
+                    page.insert_text(pymupdf.Point(pdf_rect.x0 + 2, baseline_y), text, fontname='th_tw', fontsize=font_size, color=color)
+                else:
+                    page.insert_text(pymupdf.Point(pdf_rect.x0 + 2, baseline_y), text, fontsize=font_size, color=color)
+
+            if draw_underline:
+                underline_y = pdf_rect.y1 - 2
+                page.draw_line(pymupdf.Point(pdf_rect.x0, underline_y), pymupdf.Point(pdf_rect.x1, underline_y), color=color, width=0.6)
+
+            self.mark_changed()
+            self.preview()
+            self.schedule_thumbnails()
+
+    def edit_in_word(self):
+        if self.busy or not len(self.document): return
+        default_name = "GETEdit_เอกสาร.docx"
+        if self.sources:
+            src = next(iter(self.sources))
+            stem = Path(src).stem
+            if stem.endswith('.docx'): stem = stem[:-5]
+            default_name = f"{stem}_แก้ไข.docx"
+        
+        path, _ = QFileDialog.getSaveFileName(self, 'บันทึกเป็นไฟล์ Word (.docx) เพื่อเปิดแก้ไข', default_name, 'Word Document (*.docx)')
+        if not path: return
+        if not path.lower().endswith('.docx'): path += '.docx'
+        
+        self.summary.setText('กำลังแปลง PDF เป็นไฟล์ Word (.docx)...')
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            from pdf2docx import Converter
+            import subprocess
+            with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp_pdf:
+                tmp_pdf.write(self.document.tobytes())
+                tmp_pdf_path = tmp_pdf.name
+            
+            try:
+                cv = Converter(tmp_pdf_path)
+                cv.convert(path)
+                cv.close()
+            finally:
+                if os.path.exists(tmp_pdf_path):
+                    os.unlink(tmp_pdf_path)
+            
+            if sys.platform == 'win32':
+                os.startfile(path)
+            elif sys.platform == 'darwin':
+                subprocess.Popen(['open', path])
+            else:
+                subprocess.Popen(['xdg-open', path])
+            
+            self.summary.setText(f'เปิดไฟล์ Word สำเร็จ: {Path(path).name}')
+            QMessageBox.information(self, 'เปิดไฟล์ Word เรียบร้อย',
+                f'แปลงเป็นไฟล์ Word สำเร็จและเปิดโปรแกรมพิมพ์งานให้แล้ว:\n{path}\n\n'
+                'คุณสามารถพิมพ์ ลบ เพิ่มข้อความ ย่อหน้า และจัดหน้าได้อิสระ 100%\n'
+                'เมื่อแก้ไขเสร็จแล้ว สามารถบันทึก หรือส่งออกเป็น PDF ได้ทันทีครับ')
+        except Exception as error:
+            QMessageBox.warning(self, 'แปลงเป็น Word ไม่สำเร็จ', str(error))
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.summary.setText(self.status_text())
+
+    def open_edit_text_dialog(self):
+        if self.busy or not len(self.document): return
+        from text_editor import EditTextDialog
+        dialog = EditTextDialog(self)
+        dialog.exec()
 
     def mark_changed(self):
         self.serial += 1
