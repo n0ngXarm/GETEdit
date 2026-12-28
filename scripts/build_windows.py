@@ -9,7 +9,7 @@ import importlib.metadata
 root=Path(__file__).resolve().parents[1]
 NAME='GETEdit'
 ENTRY='app.py'
-VERSION='1.0.6'
+VERSION='1.1.0'
 
 def build(name,entry,windowed):
     command=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onedir','--noupx','--name',name,'--icon','assets/app.ico','--version-file','packaging/version_info.txt','--add-data','assets;assets']

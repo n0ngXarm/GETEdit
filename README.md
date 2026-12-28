@@ -3,8 +3,8 @@
 <p align="center"><img src="assets/logo.png" width="160" alt="GETEdit logo"></p>
 
 <p align="center">
-  <b>จัดหน้า PDF ง่าย ๆ — เพิ่ม ลบ ลากเรียง คัดลอก และวาง</b><br>
-  <i>A free, open-source PDF page organizer for Linux and Windows.</i>
+  <b>จัดหน้า แก้ไข และพิมพ์ข้อความลง PDF ง่าย ๆ — เพิ่ม ลบ ลากเรียง คัดลอก วาง และแก้ข้อความ</b><br>
+  <i>A free, open-source PDF page organizer &amp; text editor for Linux and Windows.</i>
 </p>
 
 <p align="center">
@@ -17,8 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.5/GETEdit-1.0.5-Linux-source.zip"><img src="https://img.shields.io/badge/Download-Linux-205b97?style=for-the-badge" alt="Download Linux source ZIP"></a>
-  <a href="https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.6/GETEdit-1.0.6-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows-205b97?style=for-the-badge" alt="Download Windows Setup.exe"></a>
+  <a href="https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/corresponding-source.zip"><img src="https://img.shields.io/badge/Download-Linux%20Source%201.1.0-205b97?style=for-the-badge" alt="Download Linux source ZIP"></a>
+  <a href="https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/GETEdit-1.1.0-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows%201.1.0%20Setup.exe-107973?style=for-the-badge" alt="Download Windows Setup.exe"></a>
 </p>
 
 <p align="center"><b>ใช้ฟรี ไม่ต้องสมัครสมาชิก</b> · Windows มี Setup.exe พร้อม runtime · Linux มีชุด source</p>
@@ -35,12 +35,12 @@
 
 | ระบบ | ดาวน์โหลด | วิธีเปิด |
 | --- | --- | --- |
-| Linux | [ดาวน์โหลด ZIP](https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.5/GETEdit-1.0.5-Linux-source.zip) | `sh Start-Linux.sh` หรือเมนู Nautilus Scripts |
-| Windows 1.0.6 | [ดาวน์โหลด Setup.exe](https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.6/GETEdit-1.0.6-windows-x64-setup.exe) | เปิด Setup.exe แล้วเปิด GETEdit จาก Start Menu |
+| Linux 1.1.0 | [ดาวน์โหลด Source ZIP](https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/corresponding-source.zip) | `sh Start-Linux.sh` หรือเมนู Nautilus Scripts |
+| Windows 1.1.0 | [ดาวน์โหลด Setup.exe](https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/GETEdit-1.1.0-windows-x64-setup.exe) | เปิด Setup.exe แล้วเปิด GETEdit จาก Start Menu |
 
 **Windows Setup.exe รวม runtime แล้ว ไม่ต้องลง Python เอง ส่วน Linux/source ZIP ต้องแตกไฟล์และติดตั้ง Python/dependencies ตามวิธีด้านล่าง**
 
-[ดูทุกรุ่นและบันทึกการเปลี่ยนแปลง](https://github.com/n0ngXarm/GETEdit/releases) · [ค่า SHA-256 สำหรับตรวจสอบ ZIP](https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.5/SHA256SUMS.txt)
+[ดูทุกรุ่นและบันทึกการเปลี่ยนแปลง](https://github.com/n0ngXarm/GETEdit/releases) · [ค่า SHA-256 รุ่น 1.1.0](https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/SHA256SUMS.txt)
 
 ### ภาพตัวอย่าง
 
@@ -229,7 +229,7 @@ GETEdit is licensed under **[GNU AGPL-3.0-only](LICENSE)**. You may use and redi
 
 ## Windows 10/11 x64
 
-[ดาวน์โหลด GETEdit 1.0.6 Setup.exe](https://github.com/n0ngXarm/GETEdit/releases/download/v1.0.6/GETEdit-1.0.6-windows-x64-setup.exe) · [ผลและไฟล์ตรวจสอบ](https://github.com/n0ngXarm/GETEdit/releases/tag/v1.0.6)
+[ดาวน์โหลด GETEdit 1.1.0 Setup.exe](https://github.com/n0ngXarm/GETEdit/releases/download/v1.1.0/GETEdit-1.1.0-windows-x64-setup.exe) · [ผลและไฟล์ตรวจสอบ](https://github.com/n0ngXarm/GETEdit/releases/tag/v1.1.0)
 
 เปิด Setup.exe แล้วทำตามขั้นตอน ติดตั้งเฉพาะบัญชีผู้ใช้ มีทางลัด Start Menu และถอนติดตั้งผ่าน Settings → Apps ได้ ไม่ต้องลง Python หรือ Node.js เอง
 

@@ -1,7 +1,7 @@
 [Setup]
 AppId=n0ngXarm.GETEdit
 AppName=GETEdit
-AppVersion=1.0.6
+AppVersion=1.1.0
 AppPublisher=n0ngXarm
 AppPublisherURL=https://github.com/n0ngXarm/GETEdit
 DefaultDirName={localappdata}\Programs\GETEdit
@@ -12,7 +12,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 DisableProgramGroupPage=yes
 OutputDir=..\dist\installer
-OutputBaseFilename=GETEdit-1.0.6-windows-x64-setup
+OutputBaseFilename=GETEdit-1.1.0-windows-x64-setup
 SetupIconFile=..\assets\app.ico
 UninstallDisplayIcon={app}\GETEdit.exe
 LicenseFile=..\LICENSE

@@ -1,5 +1,16 @@
 # Changes
 
+## 1.1.0
+
+- Add PDF text search/replace dialog (`Ctrl+H` / `Ctrl+F`), detected text span editing with automatic underline preservation (`Ctrl+D`), Typewriter whiteout & text tool (`Ctrl+T`), and optional Word (`.docx`) export (`Ctrl+W` when `pdf2docx` is installed).
+- Replace hardcoded personal font paths with cross-platform Thai/system font lookup (`fc-match` on Linux, Windows/macOS system fonts) and glyph-aware `choose_font_for_text()` so Latin/numeric replacements render cleanly alongside Thai text.
+- Handle non-breaking space (`\xa0`) matching during PDF text replacement and escape HTML in detected span previews.
+- Windows 10/11 x64 per-user Setup.exe (`GETEdit-1.1.0-windows-x64-setup.exe`) verified on Windows CI.
+
+## 1.0.6
+
+- Add per-user Windows 10/11 x64 Inno Setup installer with bundled Python/PySide6/PyMuPDF runtime and native Windows Qt install verification.
+
 ## 1.0.5
 
 - Add selected-page Copy/Paste via toolbar and Ctrl+C/Ctrl+V.
