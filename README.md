@@ -56,6 +56,7 @@
 - **คัดลอกและวางหน้า:** วางสำเนาต่อจากหน้าที่เลือก หรือวางในเอกสารว่าง
 - **เลิกทำ / ทำซ้ำ:** ย้อนขั้นตอนเมื่อจัดผิดได้
 - **อ่านทีละหน้า:** ดับเบิลคลิกรูปย่อเพื่อดูภาพใหญ่และซูม
+- **แก้ไขและพิมพ์ข้อความใน PDF:** ค้นหา/แทนที่ข้อความ (Ctrl+H/Ctrl+F), ตรวจจับข้อความเดิมพร้อมต่อเส้นใต้ (Ctrl+D), พิมพ์ทับแบบ Typewriter (Ctrl+T) และส่งออกแก้ไขใน Word (`.docx` เมื่อติดตั้ง `pdf2docx`, Ctrl+W)
 - **เมนูคลิกขวาบน Linux:** เลือกไฟล์ → Scripts → GETEdit
 - **คีย์ลัดอยู่ในปุ่ม ?:** กด ? หรือ F1 เพื่อดูวิธีใช้งาน
 
@@ -192,6 +193,15 @@ PDFs, supported images, UTF-8/UTF-16 text and supported MuPDF documents can be i
 Report reproducible problems in [Issues](https://github.com/n0ngXarm/GETEdit/issues), using sample files without private information.
 
 ---
+
+## ชุดโปรแกรมออฟไลน์ฟรีจาก n0ngXarm (Desktop Suite)
+
+| โปรแกรม | ความสามารถหลัก | แพลตฟอร์ม |
+| --- | --- | --- |
+| **[FILE-to-file](https://github.com/n0ngXarm/FILE-to-file)** | แปลงไฟล์รูปภาพ, PDF, เอกสาร Office, วิดีโอ, เสียง และ GIF ออฟไลน์ 100% | Linux · Windows |
+| **[GETEdit](https://github.com/n0ngXarm/GETEdit)** | จัดหน้า PDF, แก้ไข/พิมพ์ข้อความทับ และรวมเอกสารหลายรูปแบบ | Linux · Windows |
+| **[Allzip](https://github.com/n0ngXarm/Allzip)** | บีบอัดไฟล์และโฟลเดอร์เป็น ZIP เต็มสปีดทุกคอร์ใน 1 คลิก | Linux · Windows |
+| **[Send-to-device](https://github.com/n0ngXarm/Send-to-device)** | ส่งไฟล์และโฟลเดอร์ระหว่างอุปกรณ์ของคุณผ่าน Tailscale Taildrop | Linux · Windows · macOS |
 
 ## สนับสนุนผู้พัฒนา / Support & Donation
 

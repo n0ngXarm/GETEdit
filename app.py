@@ -604,7 +604,9 @@ class Window(QMainWindow):
         if not (0 <= curr_idx < len(self.document)): return
 
         page = self.document[curr_idx]
-        from text_editor import DetectSpanEditDialog, match_font_file, find_exact_underline_y, reconnect_underline, remove_text_span_from_stream
+        from text_editor import (DetectSpanEditDialog, choose_font_for_text,
+                                 match_font_file, find_exact_underline_y,
+                                 reconnect_underline, remove_text_span_from_stream)
 
         r = pymupdf.Rect(span['bbox'])
         origin = span.get('origin', (r.x0, r.y1 - (r.height * 0.22)))
@@ -637,7 +639,7 @@ class Window(QMainWindow):
                         reconnect_underline(page, r, underline_y, color=(0, 0, 0), width=0.6)
 
                 if new_text.strip():
-                    font_file = match_font_file(span.get('font', ''))
+                    font_file = choose_font_for_text(new_text, match_font_file(span.get('font', '')))
                     actual_size = chosen_size
                     if auto_fit and font_file:
                         try:
@@ -695,7 +697,7 @@ class Window(QMainWindow):
             (scene_rect.y() + scene_rect.height()) / scale
         )
 
-        from text_editor import TypewriterDialog, find_thai_font
+        from text_editor import TypewriterDialog, choose_font_for_text
         def_size = max(8, min(40, int(pdf_rect.height * 0.72)))
         dialog = TypewriterDialog(self, default_size=def_size)
         if dialog.exec():
@@ -708,7 +710,7 @@ class Window(QMainWindow):
                 page.draw_rect(pdf_rect, color=None, fill=(1, 1, 1))
 
             if text:
-                font_path = find_thai_font()
+                font_path = choose_font_for_text(text)
                 baseline_y = pdf_rect.y1 - (pdf_rect.height * 0.22)
                 if font_path:
                     page.insert_font(fontname='th_tw', fontfile=font_path)
@@ -739,38 +741,57 @@ class Window(QMainWindow):
         
         self.summary.setText('กำลังแปลง PDF เป็นไฟล์ Word (.docx)...')
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        succeeded = False
         try:
-            from pdf2docx import Converter
+            try:
+                from pdf2docx import Converter
+            except ImportError:
+                QApplication.restoreOverrideCursor()
+                QMessageBox.warning(
+                    self,
+                    'ยังไม่ได้ติดตั้งตัวแปลง Word',
+                    'ฟีเจอร์แปลงเป็น Word (.docx) ต้องติดตั้งแพ็กเกจเสริม pdf2docx ก่อน:\n'
+                    'pip install pdf2docx',
+                )
+                return
             import subprocess
             with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp_pdf:
                 tmp_pdf.write(self.document.tobytes())
                 tmp_pdf_path = tmp_pdf.name
-            
+
             try:
                 cv = Converter(tmp_pdf_path)
-                cv.convert(path)
-                cv.close()
+                try:
+                    cv.convert(path)
+                finally:
+                    cv.close()
             finally:
                 if os.path.exists(tmp_pdf_path):
                     os.unlink(tmp_pdf_path)
-            
+
             if sys.platform == 'win32':
                 os.startfile(path)
             elif sys.platform == 'darwin':
                 subprocess.Popen(['open', path])
             else:
                 subprocess.Popen(['xdg-open', path])
-            
+
+            succeeded = True
+        except Exception as error:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, 'แปลงเป็น Word ไม่สำเร็จ', str(error))
+            return
+        finally:
+            if QApplication.overrideCursor() is not None:
+                QApplication.restoreOverrideCursor()
+            self.summary.setText(self.status_text())
+
+        if succeeded:
             self.summary.setText(f'เปิดไฟล์ Word สำเร็จ: {Path(path).name}')
             QMessageBox.information(self, 'เปิดไฟล์ Word เรียบร้อย',
                 f'แปลงเป็นไฟล์ Word สำเร็จและเปิดโปรแกรมพิมพ์งานให้แล้ว:\n{path}\n\n'
                 'คุณสามารถพิมพ์ ลบ เพิ่มข้อความ ย่อหน้า และจัดหน้าได้อิสระ 100%\n'
                 'เมื่อแก้ไขเสร็จแล้ว สามารถบันทึก หรือส่งออกเป็น PDF ได้ทันทีครับ')
-        except Exception as error:
-            QMessageBox.warning(self, 'แปลงเป็น Word ไม่สำเร็จ', str(error))
-        finally:
-            QApplication.restoreOverrideCursor()
-            self.summary.setText(self.status_text())
 
     def open_edit_text_dialog(self):
         if self.busy or not len(self.document): return

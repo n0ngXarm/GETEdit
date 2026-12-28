@@ -25,12 +25,29 @@ class TextEditorTests(unittest.TestCase):
             p = doc.new_page()
             if self.font:
                 p.insert_font(fontname='f', fontfile=self.font)
-            p.insert_text((72, 100), "ชื่อ: นายสมชาย ใจดี", fontname='f' if self.font else 'helv', fontsize=14)
-            count = apply_text_replacement(doc, "นายสมชาย ใจดี", "นางสาวสมหญิง สดใส", auto_fit=True)
+                p.insert_text((72, 100), "ชื่อ: นายสมชาย ใจดี", fontname='f', fontsize=14)
+                count = apply_text_replacement(doc, "นายสมชาย ใจดี", "นางสาวสมหญิง สดใส", auto_fit=True)
+                self.assertEqual(count, 1)
+                text = p.get_text().replace('\xa0', ' ')
+                self.assertIn("นางสาวสมหญิง สดใส", text)
+                self.assertNotIn("นายสมชาย ใจดี", text)
+            else:
+                p.insert_text((72, 100), "Name: John Doe", fontname='helv', fontsize=14)
+                count = apply_text_replacement(doc, "John Doe", "Jane Smith", auto_fit=True)
+                self.assertEqual(count, 1)
+                text = p.get_text().replace('\xa0', ' ')
+                self.assertIn("Jane Smith", text)
+                self.assertNotIn("John Doe", text)
+
+    def test_apply_replacement_matches_nbsp_spaces(self):
+        with pymupdf.open() as doc:
+            p = doc.new_page()
+            p.insert_text((72, 100), "Field:\xa0Old\xa0Value", fontsize=14)
+            count = apply_text_replacement(doc, "Old Value", "New Value", auto_fit=True)
             self.assertEqual(count, 1)
-            text = p.get_text()
-            self.assertIn("นางสาวสมหญิง สดใส", text)
-            self.assertNotIn("นายสมชาย ใจดี", text)
+            text = p.get_text().replace('\xa0', ' ')
+            self.assertIn("New Value", text)
+            self.assertNotIn("Old Value", text)
 
     def test_deletion(self):
         with pymupdf.open() as doc:
@@ -49,9 +66,10 @@ class TextEditorTests(unittest.TestCase):
                 apply_text_replacement(doc, "", "anything")
 
     def test_match_font_file(self):
-        self.assertTrue(Path(match_font_file('Tahoma')).exists())
-        self.assertTrue(Path(match_font_file('CordiaNew')).exists())
-        self.assertTrue(Path(match_font_file('UnknownFont123')).exists())
+        for name in ('Tahoma', 'CordiaNew', 'UnknownFont123'):
+            matched = match_font_file(name)
+            self.assertIsNotNone(matched)
+            self.assertTrue(Path(matched).is_file())
 
     def test_find_exact_underline_y_and_reconnect(self):
         with pymupdf.open() as doc:

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Text replacement engine and dialog for GETEdit."""
+import html
+import shutil
+import subprocess
 import sys
 import re
 from pathlib import Path
@@ -11,49 +14,106 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
     QFrame, QScrollArea, QSpinBox, QComboBox, QDoubleSpinBox)
 
 
+def _fc_match(pattern):
+    """Resolve a font path via fontconfig when available (Linux/BSD)."""
+    if not shutil.which('fc-match'):
+        return None
+    try:
+        res = subprocess.run(
+            ['fc-match', '-f', '%{file}\n', pattern],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        candidate = res.stdout.strip().splitlines()[0].strip() if res.stdout.strip() else ''
+        if candidate and Path(candidate).is_file():
+            return candidate
+    except Exception:
+        pass
+    return None
+
+
+def _find_fallback_system_font():
+    """Find any usable system TrueType/OpenType font as a last-resort fallback."""
+    candidates = [
+        Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+        Path('/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf'),
+        Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'),
+        Path('/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf'),
+        Path('C:/Windows/Fonts/arial.ttf'),
+        Path('C:/Windows/Fonts/segoeui.ttf'),
+        Path('/System/Library/Fonts/Supplemental/Arial.ttf'),
+    ]
+    for p in candidates:
+        if p.is_file():
+            return str(p)
+    return _fc_match('sans-serif')
+
+
 def find_thai_font():
-    """Find available Thai-compatible TrueType font on Linux or Windows."""
+    """Find available Thai-compatible TrueType font on Linux, Windows, or macOS."""
     candidates = [
         Path('/usr/share/fonts/google-noto-vf/NotoSansThai[wght].ttf'),
         Path.home() / '.local/share/fonts/THSarabun.ttf',
+        Path.home() / '.local/share/fonts/THSarabunNew.ttf',
         Path.home() / '.fonts/THSarabun.ttf',
+        Path.home() / '.fonts/THSarabunNew.ttf',
         Path('/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf'),
+        Path('/usr/share/fonts/noto/NotoSansThai-Regular.ttf'),
+        Path('/usr/share/fonts/truetype/tlwg/Garuda.ttf'),
+        Path('/usr/share/fonts/truetype/tlwg/Loma.ttf'),
+        Path('/usr/share/fonts/truetype/tlwg/Waree.ttf'),
+        Path('/usr/share/fonts/truetype/tlwg/Norasi.ttf'),
+        Path('/usr/share/fonts/thai-scalable/Garuda.ttf'),
         Path('/usr/share/fonts/google-droid-sans-fonts/DroidSansThai.ttf'),
         Path('C:/Windows/Fonts/THSarabun.ttf'),
+        Path('C:/Windows/Fonts/THSarabunNew.ttf'),
         Path('C:/Windows/Fonts/tahoma.ttf'),
+        Path('C:/Windows/Fonts/leelawad.ttf'),
+        Path('C:/Windows/Fonts/cordia.ttc'),
         Path('C:/Windows/Fonts/cordia.ttf'),
+        Path('C:/Windows/Fonts/angsana.ttc'),
         Path('C:/Windows/Fonts/browa.ttf'),
+        Path('/System/Library/Fonts/Supplemental/Thonburi.ttc'),
+        Path('/System/Library/Fonts/Supplemental/Ayuthaya.ttf'),
+        Path('/System/Library/Fonts/Supplemental/Sathu.ttf'),
     ]
     for p in candidates:
-        if p.exists():
+        if p.is_file():
             return str(p)
-    return None
+    return _fc_match(':lang=th')
 
 
 def match_font_file(font_name):
     """Map detected font name to an available matching font file."""
     if not font_name:
-        return find_thai_font()
+        return find_thai_font() or _find_fallback_system_font()
     clean = font_name.split('+')[-1].lower().replace(' ', '').replace('-', '')
-    font_db = {
-        'tahoma': '/home/nong_ing/Documents/Work_SHCOOL/water/Fonts/tahoma.ttf',
-        'cordia': '/home/nong_ing/Documents/Work_SHCOOL/water/Fonts/cordia.ttc',
-        'angsana': '/home/nong_ing/Documents/Work_SHCOOL/water/Fonts/angsana.ttc',
-        'sarabun': str(Path.home() / '.local/share/fonts/THSarabun.ttf'),
-        'noto': '/usr/share/fonts/google-noto-vf/NotoSansThai[wght].ttf',
-        'droid': '/usr/share/fonts/google-droid-sans-fonts/DroidSansThai.ttf',
-    }
+    user_dirs = [Path.home() / '.local/share/fonts', Path.home() / '.fonts']
     win_fonts = Path('C:/Windows/Fonts')
-    if win_fonts.exists():
-        font_db['tahoma'] = str(win_fonts / 'tahoma.ttf')
-        font_db['cordia'] = str(win_fonts / 'cordia.ttc')
-        font_db['angsana'] = str(win_fonts / 'angsana.ttc')
 
-    for key, path_str in font_db.items():
-        if key in clean and Path(path_str).exists():
-            return path_str
+    candidates_by_key = {
+        'tahoma': [win_fonts / 'tahoma.ttf'] + [d / 'tahoma.ttf' for d in user_dirs],
+        'cordia': [win_fonts / 'cordia.ttc', win_fonts / 'cordia.ttf'] + [d / 'cordia.ttc' for d in user_dirs],
+        'angsana': [win_fonts / 'angsana.ttc', win_fonts / 'angsana.ttf'] + [d / 'angsana.ttc' for d in user_dirs],
+        'sarabun': [win_fonts / 'THSarabunNew.ttf', win_fonts / 'THSarabun.ttf']
+            + [d / name for d in user_dirs for name in ('THSarabunNew.ttf', 'THSarabun.ttf')],
+        'noto': [
+            Path('/usr/share/fonts/google-noto-vf/NotoSansThai[wght].ttf'),
+            Path('/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf'),
+        ],
+        'garuda': [
+            Path('/usr/share/fonts/truetype/tlwg/Garuda.ttf'),
+            Path('/usr/share/fonts/thai-scalable/Garuda.ttf'),
+        ],
+        'droid': [Path('/usr/share/fonts/google-droid-sans-fonts/DroidSansThai.ttf')],
+    }
 
-    return find_thai_font()
+    for key, paths in candidates_by_key.items():
+        if key in clean:
+            for p in paths:
+                if p.is_file():
+                    return str(p)
+
+    return find_thai_font() or _find_fallback_system_font()
 
 
 def group_search_rects(rects):
@@ -252,6 +312,57 @@ def remove_text_span_from_stream(page, span):
     return False
 
 
+def _font_supports_text(font_path, text):
+    """Return True if the font file has glyphs for all non-whitespace characters in text."""
+    if not font_path or not Path(font_path).is_file():
+        return False
+    chars = {c for c in text if not c.isspace()}
+    if not chars:
+        return True
+    try:
+        font = pymupdf.Font(fontfile=font_path)
+        return all(font.has_glyph(ord(c)) for c in chars)
+    except Exception:
+        return False
+
+
+def choose_font_for_text(text, preferred_font_file=None):
+    """Select the best font file that contains glyphs for all characters in text."""
+    candidates = []
+    if preferred_font_file:
+        candidates.append(preferred_font_file)
+    has_thai = any('\u0e00' <= c <= '\u0e7f' for c in text)
+    if has_thai:
+        candidates.extend([
+            find_thai_font(),
+            '/usr/share/fonts/truetype/tlwg/Garuda.ttf',
+            '/usr/share/fonts/thai-scalable/Garuda.ttf',
+            '/usr/share/fonts/truetype/tlwg/Loma.ttf',
+            '/usr/share/fonts/truetype/tlwg/Waree.ttf',
+            'C:/Windows/Fonts/tahoma.ttf',
+            'C:/Windows/Fonts/leelawad.ttf',
+            'C:/Windows/Fonts/THSarabunNew.ttf',
+            'C:/Windows/Fonts/THSarabun.ttf',
+        ])
+    else:
+        candidates.extend([
+            _find_fallback_system_font(),
+            find_thai_font(),
+        ])
+
+    seen = set()
+    for cand in candidates:
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        if _font_supports_text(cand, text):
+            return cand
+    # Pure ASCII/Latin-1 can safely fall back to PDF built-in Helvetica.
+    if not has_thai and all(ord(c) < 256 for c in text):
+        return None
+    return preferred_font_file or find_thai_font()
+
+
 def apply_text_replacement(doc, search_text, new_text, page_indices=None, auto_fit=True, font_file=None, keep_underline=True):
     """
     Search and replace/delete text across given pages without layout distortion.
@@ -261,8 +372,7 @@ def apply_text_replacement(doc, search_text, new_text, page_indices=None, auto_f
     if not search_text:
         raise ValueError('กรุณาระบุข้อความที่ต้องการค้นหาหรือเปลี่ยน')
 
-    if font_file is None:
-        font_file = find_thai_font()
+    font_file = choose_font_for_text(new_text, font_file) if new_text else font_file
 
     font = pymupdf.Font(fontfile=font_file) if font_file else None
     total_found = 0
@@ -275,6 +385,8 @@ def apply_text_replacement(doc, search_text, new_text, page_indices=None, auto_f
             continue
         page = doc[p_idx]
         raw_rects = page.search_for(search_text)
+        if not raw_rects and ' ' in search_text:
+            raw_rects = page.search_for(search_text.replace(' ', '\xa0'))
         if not raw_rects:
             continue
 
@@ -288,13 +400,15 @@ def apply_text_replacement(doc, search_text, new_text, page_indices=None, auto_f
                 for s in l.get('spans', []):
                     spans.append(s)
 
+        norm_search = search_text.replace('\xa0', ' ')
         for occ_rect in occurrences:
             # Find best matching span that overlaps or is near occ_rect
             best_span = None
             for s in spans:
                 s_bbox = pymupdf.Rect(s['bbox'])
                 if occ_rect.intersects(s_bbox) or abs(occ_rect.y0 - s_bbox.y0) < 4:
-                    if search_text in s.get('text', '') or any(part in s.get('text', '') for part in search_text.split()):
+                    span_norm = s.get('text', '').replace('\xa0', ' ')
+                    if norm_search in span_norm or any(part in span_norm for part in norm_search.split()):
                         best_span = s
                         break
             if not best_span:
@@ -313,7 +427,7 @@ def apply_text_replacement(doc, search_text, new_text, page_indices=None, auto_f
                 color = (((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0)
 
             stream_removed = False
-            if best_span and best_span.get('text', '').strip() == search_text.strip():
+            if best_span and best_span.get('text', '').replace('\xa0', ' ').strip() == norm_search.strip():
                 stream_removed = remove_text_span_from_stream(page, best_span)
 
             if not stream_removed:
@@ -675,8 +789,8 @@ class DetectSpanEditDialog(QDialog):
         font_clean = span.get('font', 'Standard').split('+')[-1]
         matched_file = match_font_file(span.get('font', ''))
         matched_name = Path(matched_file).name if matched_file else 'Default'
-        lbl_meta = QLabel(f"<b>ข้อความเดิม:</b> {span.get('text', '')}<br>"
-                          f"<b>ฟอนต์ที่ตรวจพบ:</b> {font_clean} (ตรงกับ: {matched_name})<br>"
+        lbl_meta = QLabel(f"<b>ข้อความเดิม:</b> {html.escape(span.get('text', ''))}<br>"
+                          f"<b>ฟอนต์ที่ตรวจพบ:</b> {html.escape(font_clean)} (ตรงกับ: {html.escape(matched_name)})<br>"
                           f"<b>ขนาดที่ตรวจพบ:</b> {span.get('size', 12.0):.1f} pt")
         lbl_meta.setTextFormat(Qt.TextFormat.RichText)
         meta_layout.addWidget(lbl_meta)
